@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Chronos Desk" />
+<meta name="theme-color" content="#06070a" />
+<title>Chronos Desk — INI-CET Command</title>
+<style>
+  :root {
+    --bg: #06070a;
+    --glow: rgba(45, 110, 220, 0.16);
+    --card-top: #1a1c22;
+    --card-top2: #14161b;
+    --card-bot: #121419;
+    --card-bot2: #0e1014;
+    --digit: #eef0f5;
+    --accent: #78afff;
+    --accent-rgb: 120, 175, 255;
+    --muted: #969eb0;
+    --gold: #e4b852;
+    --digit-font: "Helvetica Neue Condensed Bold", "HelveticaNeue-CondensedBold", "Bahnschrift Condensed", "Arial Narrow", -apple-system, BlinkMacSystemFont, sans-serif;
+    --ui-font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI Semibold", "Segoe UI", sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--digit);
+    font-family: var(--ui-font);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body.cursor-hidden { cursor: none; }
+
+  /* Hardware-accelerated breathing ambient aura */
+  #aura {
+    position: fixed; inset: -10%; pointer-events: none; z-index: 0;
+    background: radial-gradient(ellipse at 50% 48%, var(--glow) 0%, transparent 64%);
+    animation: breathe 8s ease-in-out infinite;
+    will-change: opacity, transform;
+  }
+  @keyframes breathe {
+    0%, 100% { opacity: 0.78; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.04); }
+  }
+
+  #fx-canvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 60;
+  }
+
+  /* Pages */
+  .page {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: env(safe-area-inset-top, 16px) 24px env(safe-area-inset-bottom, 16px);
+    transition: opacity 0.25s ease;
+  }
+  .page.hidden { opacity: 0; pointer-events: none; visibility: hidden; }
+
+  /* TOP MOMENTUM HUD (50cm Readable) */
+  #top-hud {
+    position: fixed; top: max(22px, env(safe-area-inset-top, 22px));
+    left: 28px; right: 28px; z-index: 25;
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    pointer-events: none;
+  }
+  .hud-pill {
+    pointer-events: auto;
+    height: 60px; padding: 0 24px; border-radius: 30px;
+    background: linear-gradient(180deg, rgba(25,28,38,0.88), rgba(14,16,22,0.88));
+    border: 1px solid rgba(255,255,255,0.16);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    display: flex; align-items: center; gap: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+  }
+  .streak-dot {
+    width: 13px; height: 13px; border-radius: 50%;
+    background: #7c8396; flex-shrink: 0; transition: all 0.3s;
+  }
+  .streak-dot.active {
+    background: #ffaf37;
+    box-shadow: 0 0 16px rgba(255, 175, 55, 0.85);
+  }
+  #streak-text {
+    font-size: clamp(13px, 1.1vw, 16px);
+    font-weight: 600; letter-spacing: 0.09em; color: var(--digit);
+    white-space: nowrap;
+  }
+
+  .relics-strip { display: flex; align-items: center; gap: 22px; }
+  .relic-slot { display: flex; align-items: center; gap: 7px; opacity: 0.42; transition: all 0.35s; }
+  .relic-slot.unlocked { opacity: 1; }
+  .relic-slot svg { width: 28px; height: 28px; overflow: visible; }
+  .relic-slot.unlocked svg { filter: drop-shadow(0 0 8px rgba(var(--accent-rgb), 0.75)); }
+  .relic-slot.gold-relic.unlocked svg { filter: drop-shadow(0 0 10px rgba(228,184,82,0.85)); }
+  .relic-slot span { font-size: 15px; font-weight: 700; color: var(--muted); }
+  .relic-slot.unlocked span { color: var(--accent); }
+  .relic-slot.gold-relic.unlocked span { color: var(--gold); }
+
+  /* FOCUS STATUS HEADER */
+  #focus-header {
+    height: 30px; margin-bottom: 12px;
+    font-size: clamp(13px, 1.25vw, 17px); font-weight: 600;
+    letter-spacing: 0.22em; color: var(--accent);
+    text-transform: uppercase; opacity: 0; transition: opacity 0.25s;
+  }
+  #focus-header.visible { opacity: 1; }
+  #focus-header.break-mode { color: #6be6b8; }
+
+  /* SPLIT-FLAP CARDS */
+  .clock-stage {
+    display: flex; align-items: center; justify-content: center;
+    gap: clamp(18px, 3vw, 44px);
+    --card-size: min(35vw, 46vh, 440px);
+  }
+
+  .flip-card {
+    position: relative;
+    width: var(--card-size); height: var(--card-size);
+    border-radius: calc(var(--card-size) * 0.105);
+    perspective: 1400px;
+    box-shadow: 0 26px 60px rgba(0,0,0,0.72), 0 0 0 1px rgba(255,255,255,0.11);
+    background: var(--card-bot2);
+  }
+
+  .half {
+    position: absolute; left: 0; width: 100%; height: 50%;
+    overflow: hidden; backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+  .half-top {
+    top: 0;
+    border-radius: calc(var(--card-size) * 0.105) calc(var(--card-size) * 0.105) 0 0;
+    background: linear-gradient(180deg, var(--card-top) 0%, var(--card-top2) 100%);
+  }
+  .half-bottom {
+    bottom: 0;
+    border-radius: 0 0 calc(var(--card-size) * 0.105) calc(var(--card-size) * 0.105);
+    background: linear-gradient(180deg, var(--card-bot) 0%, var(--card-bot2) 100%);
+  }
+
+  .digit-text {
+    position: absolute; left: 0; width: 100%; height: var(--card-size);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--digit-font);
+    font-size: calc(var(--card-size) * 0.67);
+    font-weight: 700; line-height: 1;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    color: var(--digit);
+  }
+  .half-top .digit-text { top: 0; }
+  .half-bottom .digit-text { bottom: 0; color: rgba(238,240,245,0.92); }
+
+  /* 3D Animated Flaps */
+  .flap-top {
+    z-index: 4; transform-origin: 50% 100%;
+    transform: rotateX(0deg); display: none;
+  }
+  .flap-bottom {
+    z-index: 5; transform-origin: 50% 0%;
+    transform: rotateX(90deg); display: none;
+  }
+  .flip-card.flipping .flap-top {
+    display: block;
+    animation: foldTop 0.17s ease-in forwards;
+  }
+  .flip-card.flipping .flap-bottom {
+    display: block;
+    animation: unfoldBot 0.17s 0.17s ease-out forwards;
+  }
+  @keyframes foldTop {
+    0%   { transform: rotateX(0deg); filter: brightness(1); }
+    100% { transform: rotateX(-90deg); filter: brightness(0.35); }
+  }
+  @keyframes unfoldBot {
+    0%   { transform: rotateX(90deg); filter: brightness(0.45); }
+    100% { transform: rotateX(0deg); filter: brightness(1); }
+  }
+
+  /* Mechanical Crease + Machined Hinges */
+  .crease {
+    position: absolute; left: 0; right: 0; top: 50%; height: 3px;
+    transform: translateY(-50%); background: #020305; z-index: 8;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.08);
+  }
+  .hinge {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 5px; height: 7.5%; border-radius: 3px; z-index: 9;
+    background: linear-gradient(180deg, rgba(255,255,255,0.34), rgba(255,255,255,0.08));
+  }
+  .hinge.left { left: 4px; }
+  .hinge.right { right: 4px; }
+
+  /* Badges inside Cards */
+  .badge-tl {
+    position: absolute; top: 5.5%; left: 6.5%; z-index: 10;
+    font-size: calc(var(--card-size) * 0.056); font-weight: 600;
+    letter-spacing: 0.14em; color: var(--muted);
+  }
+  .sec-pill {
+    position: absolute; bottom: 5.2%; right: 5.2%; z-index: 10;
+    min-width: calc(var(--card-size) * 0.21);
+    height: calc(var(--card-size) * 0.145);
+    padding: 0 10px;
+    border-radius: calc(var(--card-size) * 0.048);
+    background: linear-gradient(180deg, rgba(4,5,8,0.85), rgba(14,16,22,0.72));
+    border: 1px solid rgba(var(--accent-rgb), 0.35);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--digit-font);
+    font-size: calc(var(--card-size) * 0.098); font-weight: 700;
+    color: var(--accent); font-variant-numeric: tabular-nums;
+  }
+  .sec-pill.label-only {
+    background: transparent; border-color: transparent;
+    font-family: var(--ui-font); font-size: calc(var(--card-size) * 0.056);
+    letter-spacing: 0.14em; color: var(--muted);
+  }
+
+  /* Colon Dots */
+  .colon { display: flex; flex-direction: column; gap: calc(var(--card-size) * 0.24); }
+  .colon-dot {
+    width: clamp(9px, 1.1vw, 15px); height: clamp(9px, 1.1vw, 15px);
+    border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.65);
+    animation: colonPulse 1s ease-in-out infinite;
+  }
+  .colon.paused .colon-dot { animation: none; opacity: 0.3; }
+  @keyframes colonPulse { 0%,100% { opacity: 0.45; } 50% { opacity: 1; } }
+
+  /* Progress Bar */
+  .progress-wrap {
+    width: calc(min(35vw, 46vh, 440px) * 2 + clamp(18px, 3vw, 44px));
+    height: 5px; border-radius: 4px; margin-top: clamp(22px, 3.2vh, 36px);
+    background: rgba(255,255,255,0.09); overflow: visible; position: relative;
+  }
+  #progress-fill {
+    height: 100%; width: 0%; border-radius: 4px;
+    background: var(--accent);
+    box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.7);
+    will-change: width;
+  }
+
+  /* Date & Brushed Metallic Gold INICET Countdown (ZERO halo!) */
+  .date-line {
+    margin-top: clamp(16px, 2.2vh, 26px);
+    font-size: clamp(13px, 1.25vw, 18px); font-weight: 600;
+    letter-spacing: 0.22em; color: var(--muted); text-transform: uppercase;
+  }
+  .inicet-line {
+    margin-top: 10px;
+    font-size: clamp(14px, 1.35vw, 20px);
+    letter-spacing: 0.16em; text-transform: uppercase;
+    display: flex; align-items: baseline; justify-content: center; gap: 10px; flex-wrap: wrap;
+  }
+  .days-num {
+    font-size: 1.25em; font-weight: 800; letter-spacing: 0.06em;
+  }
+  .days-num.urgency-calm   { color: #73d2ff; }
+  .days-num.urgency-amber  { color: #f8a234; }
+  .days-num.urgency-coral  { color: #ff5c3e; }
+  .days-num.urgency-danger { color: #ff3042; animation: redPulse 1.1s ease-in-out infinite; }
+  @keyframes redPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+  .inicet-gold {
+    font-size: 1.25em; font-weight: 800; letter-spacing: 0.14em;
+    background: linear-gradient(180deg, #fff6ce 0%, #e4b64a 36%, #a8761c 74%, #d7a63e 100%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+  }
+  .inicet-muted { color: var(--muted); font-weight: 600; font-size: 0.92em; }
+
+  /* GT PERFORMANCE LAB PAGE (50cm Readable) */
+  #page-gt {
+    justify-content: flex-start; align-items: stretch;
+    padding: max(22px, env(safe-area-inset-top, 22px)) clamp(20px, 3.6vw, 48px) 96px;
+    gap: 16px; overflow-y: auto;
+  }
+  .gt-header {
+    display: flex; justify-content: space-between; align-items: center;
+    flex-wrap: wrap; gap: 12px;
+  }
+  .gt-title-wrap { display: flex; align-items: center; gap: 12px; }
+  .gt-title { font-size: clamp(20px, 2vw, 28px); font-weight: 800; letter-spacing: 0.06em; }
+  .btn-edit-name {
+    padding: 5px 13px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.14);
+    background: rgba(255,255,255,0.08); color: var(--muted);
+    font-size: 11px; font-weight: 700; letter-spacing: 0.14em; cursor: pointer;
+  }
+  .btn-edit-name:hover { background: rgba(255,255,255,0.18); color: #fff; }
+
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+  }
+  .glass-card {
+    background: linear-gradient(180deg, rgba(26,28,36,0.92), rgba(15,17,22,0.92));
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 18px; padding: 16px 20px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.4);
+  }
+  .kpi-label { font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: var(--muted); }
+  .kpi-val { font-size: clamp(24px, 2.3vw, 34px); font-weight: 800; margin: 6px 0 4px; }
+  .kpi-sub { font-size: 12px; color: var(--muted); letter-spacing: 0.05em; }
+
+  /* Prestige Awards Ladder */
+  .prestige-strip {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    border-color: rgba(228, 184, 82, 0.28); padding: 14px 22px; flex-wrap: wrap;
+  }
+  .prestige-left { display: flex; align-items: center; gap: 18px; flex: 1 1 320px; }
+  .prestige-hero svg { width: 48px; height: 48px; overflow: visible; }
+  .prestige-info { flex: 1; }
+  .prestige-title { font-size: 16px; font-weight: 800; letter-spacing: 0.08em; color: var(--gold); }
+  .prestige-next { font-size: 12.5px; color: var(--muted); margin: 4px 0 8px; letter-spacing: 0.05em; }
+  .xp-track { width: 100%; height: 7px; border-radius: 4px; background: rgba(255,255,255,0.1); overflow: hidden; }
+  .xp-fill { height: 100%; border-radius: 4px; background: var(--gold); transition: width 0.5s ease; }
+
+  .medals-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex: 1.4 1 420px; }
+  .medal-item { display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0.35; transition: all 0.3s; }
+  .medal-item.unlocked { opacity: 1; }
+  .medal-item svg { width: 32px; height: 32px; overflow: visible; }
+  .medal-score { font-size: 12.5px; font-weight: 800; }
+  .medal-name { font-size: 10px; letter-spacing: 0.08em; color: var(--muted); }
+
+  /* GT Split Bottom */
+  .gt-main { display: grid; grid-template-columns: 1.4fr 1fr; gap: 18px; flex: 1; min-height: 260px; }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .panel-title { font-size: 15px; font-weight: 700; letter-spacing: 0.1em; }
+  .btn-log-gt {
+    padding: 9px 18px; border-radius: 18px; border: none;
+    background: var(--accent); color: #0c0e12;
+    font-size: 13px; font-weight: 800; letter-spacing: 0.1em; cursor: pointer;
+    transition: transform 0.15s, background 0.15s;
+  }
+  .btn-log-gt:hover { background: #fff; transform: translateY(-1px); }
+
+  .chart-box { display: flex; flex-direction: column; }
+  .chart-canvas-wrap { position: relative; flex: 1; min-height: 210px; }
+  #gt-chart { width: 100%; height: 100%; display: block; }
+
+  .history-box { display: flex; flex-direction: column; overflow: hidden; }
+  #gt-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+  .gt-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(255,255,255,0.055); border-radius: 13px; padding: 12px 14px;
+  }
+  .gt-row-name { font-size: 14.5px; font-weight: 700; }
+  .gt-row-stats { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+  .gt-row-right { display: flex; align-items: center; gap: 14px; }
+  .gt-row-pct { font-size: 17px; font-weight: 800; color: var(--accent); }
+  .gt-row-pct.hit170 { color: #64f5af; }
+  .gt-del {
+    background: transparent; border: none; color: rgba(255,255,255,0.35);
+    font-size: 18px; cursor: pointer; padding: 2px 6px; border-radius: 8px;
+  }
+  .gt-del:hover { color: #ff5566; background: rgba(255,85,102,0.12); }
+
+  /* FLOATING FROSTED GLASS DOCK (50cm Readable) */
+  #dock {
+    position: fixed; bottom: max(18px, env(safe-area-inset-bottom, 18px));
+    left: 50%; transform: translateX(-50%); z-index: 40;
+    display: flex; align-items: center; gap: 9px;
+    padding: 9px 14px; border-radius: 30px;
+    background: rgba(16, 18, 24, 0.86);
+    border: 1px solid rgba(255,255,255,0.16);
+    backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+    box-shadow: 0 14px 40px rgba(0,0,0,0.65);
+    transition: opacity 0.35s ease, transform 0.35s ease;
+    max-width: 96vw; overflow-x: auto;
+  }
+  #dock.faded { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(10px); }
+  .dock-btn {
+    height: 38px; padding: 0 16px; border-radius: 19px; border: none;
+    background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.9);
+    font-family: var(--ui-font); font-size: 13px; font-weight: 600;
+    letter-spacing: 0.12em; cursor: pointer; white-space: nowrap;
+    transition: background 0.15s, color 0.15s, transform 0.12s;
+  }
+  .dock-btn:hover { background: rgba(255,255,255,0.18); }
+  .dock-btn:active { transform: scale(0.96); }
+  .dock-btn.active { background: var(--accent); color: #0a0c10; font-weight: 700; }
+
+  /* MODALS & CELEBRATION OVERLAY */
+  .overlay {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(4, 5, 9, 0.78);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+    opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+  }
+  .overlay.show { opacity: 1; pointer-events: auto; }
+
+  .modal-card {
+    width: 100%; max-width: 440px; border-radius: 24px; padding: 28px;
+    background: linear-gradient(180deg, #181a23, #0e1016);
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: 0 24px 70px rgba(0,0,0,0.8);
+  }
+  .modal-title { font-size: 19px; font-weight: 800; letter-spacing: 0.1em; color: var(--gold); }
+  .modal-sub { font-size: 13.5px; color: var(--muted); margin: 6px 0 18px; line-height: 1.45; }
+  .field { margin-bottom: 13px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; letter-spacing: 0.08em; }
+  .field input {
+    width: 100%; padding: 11px 14px; border-radius: 12px;
+    background: #1d202b; border: 1px solid rgba(255,255,255,0.14);
+    color: #fff; font-size: 15px; font-weight: 600; outline: none;
+  }
+  .field input:focus { border-color: var(--accent); }
+  .modal-preview { font-size: 13.5px; font-weight: 700; color: var(--gold); margin: 8px 0 18px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+  .btn-primary {
+    padding: 11px 22px; border-radius: 20px; border: none;
+    background: var(--gold); color: #101116;
+    font-size: 13px; font-weight: 800; letter-spacing: 0.12em; cursor: pointer;
+  }
+  .btn-ghost {
+    padding: 11px 18px; border-radius: 20px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+    color: #fff; font-size: 13px; font-weight: 600; letter-spacing: 0.1em; cursor: pointer;
+  }
+
+  .celeb-card {
+    width: 100%; max-width: 620px; border-radius: 28px; padding: 34px 28px;
+    text-align: center;
+    background: linear-gradient(180deg, rgba(24,26,36,0.96), rgba(12,13,18,0.98));
+    border: 1.5px solid rgba(228,184,82,0.55);
+    box-shadow: 0 0 90px rgba(228,184,82,0.22), 0 30px 70px rgba(0,0,0,0.85);
+  }
+  .celeb-emblem svg { width: 78px; height: 78px; overflow: visible; animation: emblemPulse 2s ease-in-out infinite; }
+  @keyframes emblemPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+  .celeb-title { font-size: clamp(19px, 2.2vw, 24px); font-weight: 800; letter-spacing: 0.12em; margin-top: 18px; }
+  .celeb-gift { font-size: 15px; font-weight: 700; letter-spacing: 0.14em; color: var(--gold); margin-top: 10px; }
+  .celeb-sub { font-size: 13px; color: var(--muted); letter-spacing: 0.08em; margin-top: 10px; }
+  .celeb-next { font-size: 12.5px; color: var(--accent); letter-spacing: 0.1em; margin-top: 12px; font-weight: 600; }
+  .celeb-actions { display: flex; justify-content: center; gap: 14px; margin-top: 26px; flex-wrap: wrap; }
+
+  @media (max-width: 960px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .gt-main { grid-template-columns: 1fr; }
+    #top-hud { left: 14px; right: 14px; }
+    .hud-pill { height: 50px; padding: 0 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="aura"></div>
+<canvas id="fx-canvas"></canvas>
+
+<!-- TOP MOMENTUM HUD -->
+<div id="top-hud">
+  <div class="hud-pill">
+    <div id="streak-dot" class="streak-dot"></div>
+    <div id="streak-text">0D STREAK &nbsp;•&nbsp; 0 BLOCKS (0M)</div>
+  </div>
+  <div class="hud-pill">
+    <div class="relics-strip" id="relics-strip"></div>
+  </div>
+</div>
+
+<!-- PAGE 1 & 2: CLOCK & POMODORO FOCUS -->
+<div id="page-clock" class="page">
+  <div id="focus-header">DEEP FOCUS &nbsp;•&nbsp; 45M</div>
+
+  <div class="clock-stage">
+    <div class="flip-card" id="card-left">
+      <div class="half half-top"><div class="digit-text" id="l-top">00</div></div>
+      <div class="half half-bottom"><div class="digit-text" id="l-bot">00</div></div>
+      <div class="half half-top flap-top"><div class="digit-text" id="l-ftop">00</div></div>
+      <div class="half half-bottom flap-bottom"><div class="digit-text" id="l-fbot">00</div></div>
+      <div class="crease"></div>
+      <div class="hinge left"></div><div class="hinge right"></div>
+      <div class="badge-tl" id="badge-left">PM</div>
+    </div>
+
+    <div class="colon" id="colon">
+      <div class="colon-dot"></div>
+      <div class="colon-dot"></div>
+    </div>
+
+    <div class="flip-card" id="card-right">
+      <div class="half half-top"><div class="digit-text" id="r-top">00</div></div>
+      <div class="half half-bottom"><div class="digit-text" id="r-bot">00</div></div>
+      <div class="half half-top flap-top"><div class="digit-text" id="r-ftop">00</div></div>
+      <div class="half half-bottom flap-bottom"><div class="digit-text" id="r-fbot">00</div></div>
+      <div class="crease"></div>
+      <div class="hinge left"></div><div class="hinge right"></div>
+      <div class="sec-pill" id="badge-right">00</div>
+    </div>
+  </div>
+
+  <div class="progress-wrap"><div id="progress-fill"></div></div>
+  <div class="date-line" id="date-line">SUNDAY &nbsp;•&nbsp; 27 DECEMBER 2026</div>
+  <div class="inicet-line" id="inicet-clock"></div>
+</div>
+
+<!-- PAGE 3: GT PERFORMANCE LAB -->
+<div id="page-gt" class="page hidden">
+  <div class="gt-header">
+    <div class="gt-title-wrap">
+      <div class="gt-title" id="gt-page-title">DOCTOR &nbsp;•&nbsp; GT PERFORMANCE LAB</div>
+      <button class="btn-edit-name" id="btn-edit-name">EDIT</button>
+    </div>
+    <div class="inicet-line" id="inicet-gt" style="margin-top:0; font-size:15px;"></div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="glass-card">
+      <div class="kpi-label">BEST CORRECTS</div>
+      <div class="kpi-val" id="kpi-best" style="color:var(--accent)">-- / 200</div>
+      <div class="kpi-sub" id="kpi-gap">TARGET: 170+ CORRECTS</div>
+    </div>
+    <div class="glass-card">
+      <div class="kpi-label">LATEST PERCENTILE</div>
+      <div class="kpi-val" id="kpi-pct">--%</div>
+      <div class="kpi-sub" id="kpi-count">LOG YOUR FIRST GT</div>
+    </div>
+    <div class="glass-card">
+      <div class="kpi-label">PEAK NET SCORE</div>
+      <div class="kpi-val" id="kpi-net">--</div>
+      <div class="kpi-sub">INI-CET MARKING (+1 / -0.33)</div>
+    </div>
+    <div class="glass-card">
+      <div class="kpi-label">CONSISTENCY STREAK</div>
+      <div class="kpi-val" id="kpi-streak" style="color:var(--gold)">0 DAYS</div>
+      <div class="kpi-sub" id="kpi-blocks">0 BLOCKS TODAY • 0 TOTAL</div>
+    </div>
+  </div>
+
+  <div class="glass-card prestige-strip">
+    <div class="prestige-left">
+      <div class="prestige-hero" id="prestige-hero"></div>
+      <div class="prestige-info">
+        <div class="prestige-title" id="prestige-title">DOCTOR • DAY 1 INITIATE</div>
+        <div class="prestige-next" id="prestige-next">100 MORE CORRECTS TO UNLOCK: RESIDENT (100+)</div>
+        <div class="xp-track"><div class="xp-fill" id="xp-fill" style="width:5%"></div></div>
+      </div>
+    </div>
+    <div class="medals-row" id="medals-row"></div>
+  </div>
+
+  <div class="gt-main">
+    <div class="glass-card chart-box">
+      <div class="panel-head">
+        <div class="panel-title">CORRECTS TRAJECTORY &nbsp;•&nbsp; TARGET 170+</div>
+      </div>
+      <div class="chart-canvas-wrap"><canvas id="gt-chart"></canvas></div>
+    </div>
+
+    <div class="glass-card history-box">
+      <div class="panel-head">
+        <div class="panel-title">GT HISTORY</div>
+        <button class="btn-log-gt" id="btn-open-gt">+ LOG GT</button>
+      </div>
+      <div id="gt-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- FLOATING GLASS CONTROL DOCK -->
+<div id="dock"></div>
+
+<!-- WELCOME / NAME MODAL -->
+<div class="overlay" id="modal-name">
+  <div class="modal-card">
+    <div class="modal-title" id="name-modal-title">DAY 1 &nbsp;•&nbsp; BEGIN YOUR INICET RUN</div>
+    <div class="modal-sub" id="name-modal-sub">Enter your name to personalize your GT Performance Lab &amp; claim your Day 1 Beginner Gift.</div>
+    <div class="field">
+      <label>YOUR NAME</label>
+      <input type="text" id="inp-username" placeholder="e.g. Dr. Arjun" maxlength="28" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="btn-name-cancel" style="display:none">CANCEL</button>
+      <button class="btn-primary" id="btn-name-save">CLAIM DAY 1 GIFT</button>
+    </div>
+  </div>
+</div>
+
+<!-- LOG GT MODAL -->
+<div class="overlay" id="modal-gt">
+  <div class="modal-card">
+    <div class="modal-title" style="color:var(--accent)">LOG GRAND TEST SCORE</div>
+    <div class="modal-sub">Goal: 170+ Corrects (AIIMS Sovereign) by May 22, 2027</div>
+    <div class="field"><label>GT NAME / LABEL</label><input type="text" id="gt-name" /></div>
+    <div class="field"><label>CORRECTS (0 - 200)</label><input type="number" id="gt-correct" min="0" max="200" /></div>
+    <div class="field"><label>INCORRECTS (0 - 200)</label><input type="number" id="gt-incorrect" min="0" max="200" /></div>
+    <div class="field"><label>UNATTEMPTED (AUTO-FILLS FROM 200)</label><input type="number" id="gt-unattempted" min="0" max="200" /></div>
+    <div class="field"><label>PERCENTILE (%)</label><input type="number" id="gt-pct" step="0.01" min="0" max="100" /></div>
+    <div class="modal-preview" id="gt-preview">Net Score: -- &nbsp;|&nbsp; Gap to 170: --</div>
+    <div class="modal-actions">
+      <button class="btn-ghost" id="btn-gt-cancel">CANCEL</button>
+      <button class="btn-primary" id="btn-gt-save" style="background:var(--accent)">SAVE GT</button>
+    </div>
+  </div>
+</div>
+
+<!-- CELEBRATION OVERLAY -->
+<div class="overlay" id="modal-celeb">
+  <div class="celeb-card" id="celeb-card">
+    <div class="celeb-emblem" id="celeb-emblem"></div>
+    <div class="celeb-title" id="celeb-title"></div>
+    <div class="celeb-gift" id="celeb-gift"></div>
+    <div class="celeb-sub" id="celeb-sub"></div>
+    <div class="celeb-next" id="celeb-next"></div>
+    <div class="celeb-actions">
+      <button class="btn-primary" id="btn-celeb-primary">START 10M BREAK</button>
+      <button class="btn-ghost" id="btn-celeb-dismiss">DISMISS</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const INICET_DATE = new Date(2027, 4, 22); // May 22, 2027
+  const THEMES = [
+    { name: "OBSIDIAN",  bg:"#06070a", glow:"rgba(45,110,220,0.17)",  ct:"#1a1c22", ct2:"#14161b", cb:"#121419", cb2:"#0e1014", dig:"#eef0f5", acc:"#78afff", rgb:"120,175,255", mut:"#969eb0" },
+    { name: "STANDBY",   bg:"#050404", glow:"rgba(210,75,25,0.18)",   ct:"#18110f", ct2:"#130d0b", cb:"#110c0a", cb2:"#0d0908", dig:"#ff914b", acc:"#ff6932", rgb:"255,105,50",  mut:"#b2785c" },
+    { name: "EMERALD",   bg:"#050908", glow:"rgba(0,185,140,0.16)",   ct:"#121c1a", ct2:"#0d1614", cb:"#0c1312", cb2:"#090f0e", dig:"#ebfcf6", acc:"#00ebaf", rgb:"0,235,175",   mut:"#82b2a5" },
+    { name: "CHAMPAGNE", bg:"#080706", glow:"rgba(195,145,65,0.16)",  ct:"#1c1814", ct2:"#161310", cb:"#13100e", cb2:"#0f0d0b", dig:"#f8eacd", acc:"#e4b852", rgb:"228,184,82",  mut:"#af9b80" },
+    { name: "INDIGO",    bg:"#07070e", glow:"rgba(125,80,255,0.17)",  ct:"#181626", ct2:"#13111f", cb:"#100f1c", cb2:"#0c0b16", dig:"#f0eeff", acc:"#a582ff", rgb:"165,130,255", mut:"#9e98c6" }
+  ];
+
+  const GT_RANKS = [
+    { tier:1, min:100, title:"RESIDENT",        award:"BRONZE SHIELD", color:"#cd8a56" },
+    { tier:2, min:120, title:"CHIEF RESIDENT",  award:"SILVER CREST",  color:"#cdd7e6" },
+    { tier:3, min:135, title:"FELLOW",          award:"SAPPHIRE STAR", color:"#5fafff" },
+    { tier:4, min:150, title:"ATTENDING",       award:"EMERALD WING",  color:"#2de8ac" },
+    { tier:5, min:160, title:"DIAGNOSTICIAN",   award:"IMPERIAL GOLD", color:"#e4b852" },
+    { tier:6, min:170, title:"AIIMS SOVEREIGN", award:"DIAMOND CROWN", color:"#ffe8a5" }
+  ];
+
+  // Persistent State
+  let state = {
+    userName: "", beginnerClaimed: false, themeIdx: 0, use24h: false,
+    streak: 0, todayBlocks: 0, totalBlocks: 0, todayMinutes: 0, lastDate: "",
+    gts: []
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem("chronos_desk_v6") || "null");
+    if (saved) Object.assign(state, saved);
+  } catch {}
+
+  const todayKey = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  };
+  const yesterdayKey = () => {
+    const d = new Date(); d.setDate(d.getDate() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+  };
+
+  // Roll over day if needed
+  if (state.lastDate && state.lastDate !== todayKey()) {
+    state.todayBlocks = 0; state.todayMinutes = 0;
+    if (state.lastDate !== yesterdayKey()) state.streak = 0;
+  }
+  const saveState = () => { try { localStorage.setItem("chronos_desk_v6", JSON.stringify(state)); } catch {} };
+
+  // App Runtime State
+  let activePage = "clock"; // "clock" | "focus" | "gt"
+  let presetMin = 45, isBreak = false;
+  let pomoDurMs = 45 * 60000, pomoRemMs = 45 * 60000;
+  let pomoEndAt = 0, pomoRunning = false, pomoFinished = false;
+  let prevLeft = "", prevRight = "";
+  let celebAction = null;
+  let idleTimer = null;
+
+  // Web Audio API Crystal Bell / Singing Bowl Synthesizer (Works on Windows & iPad Safari)
+  let audioCtx = null;
+  function unlockAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  window.addEventListener("pointerdown", unlockAudio, { passive: true });
+  window.addEventListener("keydown", unlockAudio, { passive: true });
+
+  function playCrystalChime(grandChord) {
+    try {
+      unlockAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const freqs = grandChord
+        ? [523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98]
+        : [659.25, 830.61, 987.77];
+      const delays = grandChord ? [0, 0.11, 0.22, 0.34, 0.46, 0.60] : [0, 0.12, 0.24];
+
+      freqs.forEach((f, idx) => {
+        const t0 = now + delays[idx];
+        const dur = grandChord ? 2.4 : 1.5;
+
+        [1, 2, 3].forEach((harm, hIdx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f * harm, t0);
+          const vol = (grandChord ? 0.14 : 0.16) * (hIdx === 0 ? 1 : hIdx === 1 ? 0.25 : 0.1);
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur / (hIdx + 1));
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(t0); osc.stop(t0 + dur + 0.1);
+        });
+      });
+    } catch {}
+  }
+
+  // SVG Emblem Generators
+  function svgCompass(color = "#e4b852") {
+    return `<svg viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="26" fill="none" stroke="${color}" stroke-width="3"/>
+      <polygon points="15,15 32,26 49,15 38,32 49,49 32,38 15,49 26,32" fill="#e1e8f5" opacity="0.72"/>
+      <polygon points="32,4 38,26 60,32 38,38 32,60 26,38 4,32 26,26" fill="${color}"/>
+      <circle cx="32" cy="32" r="4.5" fill="#fff"/>
+    </svg>`;
+  }
+
+  function svgRelic(tier, color) {
+    if (tier === 1) return `<svg viewBox="0 0 64 64"><polygon points="32,4 40,24 60,32 40,40 32,60 24,40 4,32 24,24" fill="${color}"/></svg>`;
+    if (tier === 2) return `<svg viewBox="0 0 64 64"><polygon points="32,4 54,32 32,60 10,32" fill="${color}"/><line x1="18" y1="32" x2="46" y2="32" stroke="rgba(255,255,255,0.65)" stroke-width="2.5"/></svg>`;
+    if (tier === 3) return `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="none" stroke="${color}" stroke-width="5"/><circle cx="32" cy="32" r="10" fill="${color}"/></svg>`;
+    return `<svg viewBox="0 0 64 64"><polygon points="10,50 6,18 22,32 32,8 42,32 58,18 54,50" fill="${color}"/><circle cx="32" cy="36" r="4" fill="#fff"/></svg>`;
+  }
+
+  function svgGtMedal(tier, color) {
+    if (tier === 1) return `<svg viewBox="0 0 64 64"><polygon points="12,10 52,10 52,36 32,58 12,36" fill="${color}"/></svg>`;
+    if (tier === 2) return `<svg viewBox="0 0 64 64"><polygon points="32,6 56,19 56,45 32,58 8,45 8,19" fill="${color}"/><circle cx="32" cy="32" r="10" fill="none" stroke="#101218" stroke-width="3.5"/></svg>`;
+    if (tier === 3) return `<svg viewBox="0 0 64 64"><polygon points="32,4 39,23 59,23 43,35 49,55 32,43 15,55 21,35 5,23 25,23" fill="${color}"/></svg>`;
+    if (tier === 4) return `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" fill="none" stroke="${color}" stroke-width="4.5"/><polygon points="32,12 47,32 32,52 17,32" fill="${color}"/></svg>`;
+    if (tier === 5) return `<svg viewBox="0 0 64 64"><polygon points="32,4 39,18 54,10 47,25 60,32 47,39 54,54 39,46 32,60 25,46 10,54 17,39 4,32 17,25 10,10 25,18" fill="${color}"/><circle cx="32" cy="32" r="7" fill="#fff8e0"/></svg>`;
+    return `<svg viewBox="0 0 64 64"><polygon points="10,50 6,18 22,32 32,6 42,32 58,18 54,50" fill="${color}"/><circle cx="32" cy="34" r="5" fill="#fff"/></svg>`;
+  }
+
+  // Stardust Particle Engine (GPU Canvas)
+  const fxCanvas = document.getElementById("fx-canvas");
+  const fxCtx = fxCanvas.getContext("2d");
+  let particles = [];
+  function resizeFx() {
+    const dpr = window.devicePixelRatio || 1;
+    fxCanvas.width = window.innerWidth * dpr;
+    fxCanvas.height = window.innerHeight * dpr;
+    fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", () => { resizeFx(); if (activePage === "gt") drawGtChart(); });
+  resizeFx();
+
+  function spawnStardust(primaryColor) {
+    const cx = window.innerWidth / 2, cy = window.innerHeight / 2;
+    const cols = [primaryColor, "#e4b852", "#ffffff"];
+    for (let i = 0; i < 110; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 2.5 + Math.random() * 9.5;
+      particles.push({
+        x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 2.5,
+        size: 2.2 + Math.random() * 4.8, life: 1.5 + Math.random() * 1.4, maxLife: 2.9,
+        col: cols[i % 3]
+      });
+    }
+    requestAnimationFrame(stepParticles);
+  }
+
+  let particleLoopActive = false;
+  function stepParticles() {
+    if (!particles.length) { fxCtx.clearRect(0,0,window.innerWidth,window.innerHeight); particleLoopActive = false; return; }
+    particleLoopActive = true;
+    fxCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy;
+      p.vx *= 0.985; p.vy = p.vy * 0.985 + 0.09;
+      p.life -= 0.016;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      fxCtx.globalAlpha = Math.max(0, Math.min(1, p.life / p.maxLife));
+      fxCtx.fillStyle = p.col;
+      fxCtx.beginPath(); fxCtx.arc(p.x, p.y, p.size / 2, 0, Math.PI * 2); fxCtx.fill();
+    }
+    fxCtx.globalAlpha = 1;
+    requestAnimationFrame(stepParticles);
+  }
+
+  // Apply Theme
+  function applyTheme() {
+    const t = THEMES[state.themeIdx % THEMES.length];
+    const r = document.documentElement.style;
+    r.setProperty("--bg", t.bg);
+    r.setProperty("--glow", t.glow);
+    r.setProperty("--card-top", t.ct);
+    r.setProperty("--card-top2", t.ct2);
+    r.setProperty("--card-bot", t.cb);
+    r.setProperty("--card-bot2", t.cb2);
+    r.setProperty("--digit", t.dig);
+    r.setProperty("--accent", t.acc);
+    r.setProperty("--accent-rgb", t.rgb);
+    r.setProperty("--muted", t.mut);
+    renderTopHud();
+    renderDock();
+    if (activePage === "gt") drawGtChart();
+  }
+
+  // Render Top HUD
+  function renderTopHud() {
+    const dot = document.getElementById("streak-dot");
+    dot.classList.toggle("active", state.streak > 0);
+    const blkWord = state.todayBlocks === 1 ? "BLOCK" : "BLOCKS";
+    document.getElementById("streak-text").innerHTML =
+      `${state.streak}D STREAK &nbsp;•&nbsp; ${state.todayBlocks} ${blkWord} (${state.todayMinutes}M)`;
+
+    const t = THEMES[state.themeIdx % THEMES.length];
+    const thresholds = [1, 3, 5, 8];
+    const strip = document.getElementById("relics-strip");
+    strip.innerHTML = thresholds.map((th, idx) => {
+      const unlocked = state.todayBlocks >= th;
+      const isCrown = idx === 3;
+      const col = unlocked ? (isCrown ? "#e4b852" : t.acc) : "#6c7387";
+      return `<div class="relic-slot ${unlocked ? "unlocked" : ""} ${isCrown ? "gold-relic" : ""}">
+        ${svgRelic(idx + 1, col)}<span>${th}</span>
+      </div>`;
+    }).join("");
+  }
+
+  // Render Brushed Metallic Gold INICET + Urgency-Shifting Days
+  function renderInicetLines() {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const days = Math.max(0, Math.round((INICET_DATE - today) / 86400000));
+    const urgClass = days <= 40 ? "urgency-danger" : days <= 80 ? "urgency-coral" : days <= 120 ? "urgency-amber" : "urgency-calm";
+    const html = `<span class="days-num ${urgClass}">${days}</span>` +
+                 `<span class="inicet-muted">DAYS UNTIL</span>` +
+                 `<span class="inicet-gold">INICET</span>` +
+                 `<span class="inicet-muted">• &nbsp;22 MAY 2027</span>`;
+    document.getElementById("inicet-clock").innerHTML = html;
+    document.getElementById("inicet-gt").innerHTML = html;
+  }
+
+  // 3D Split-Flap Card Updater
+  function updateCard(side, val) {
+    const card = document.getElementById(side === "l" ? "card-left" : "card-right");
+    const topEl = document.getElementById(side + "-top");
+    const botEl = document.getElementById(side + "-bot");
+    const fTop = document.getElementById(side + "-ftop");
+    const fBot = document.getElementById(side + "-fbot");
+    const prev = side === "l" ? prevLeft : prevRight;
+
+    if (!prev) {
+      topEl.textContent = botEl.textContent = fTop.textContent = fBot.textContent = val;
+      if (side === "l") prevLeft = val; else prevRight = val;
+      return;
+    }
+    if (prev === val) return;
+
+    fTop.textContent = prev;
+    botEl.textContent = prev;
+    topEl.textContent = val;
+    fBot.textContent = val;
+
+    card.classList.remove("flipping");
+    void card.offsetWidth; // trigger CSS animation cleanly
+    card.classList.add("flipping");
+
+    if (side === "l") prevLeft = val; else prevRight = val;
+    setTimeout(() => {
+      botEl.textContent = val;
+      card.classList.remove("flipping");
+    }, 350);
+  }
+
+  // Main Lightweight Ticker
+  function tick() {
+    const now = new Date();
+
+    if (pomoRunning) {
+      pomoRemMs = pomoEndAt - Date.now();
+      if (pomoRemMs <= 0) {
+        pomoRemMs = 0; pomoRunning = false; pomoFinished = true;
+        setPage("focus");
+        triggerPomoCelebration(isBreak, presetMin);
+      }
+    }
+
+    if (activePage === "focus") {
+      const totalSec = Math.ceil(pomoRemMs / 1000);
+      const mins = String(Math.floor(totalSec / 60)).padStart(2, "0");
+      const secs = String(totalSec % 60).padStart(2, "0");
+      updateCard("l", mins);
+      updateCard("r", secs);
+      document.getElementById("badge-left").textContent = "MIN";
+      const br = document.getElementById("badge-right");
+      br.textContent = "SEC"; br.classList.add("label-only");
+      const ratio = Math.max(0, Math.min(1, (pomoDurMs - pomoRemMs) / pomoDurMs));
+      document.getElementById("progress-fill").style.width = (ratio * 100).toFixed(2) + "%";
+      document.getElementById("colon").classList.toggle("paused", !pomoRunning);
+      const fh = document.getElementById("focus-header");
+      fh.classList.add("visible");
+      fh.classList.toggle("break-mode", isBreak);
+      const baseLbl = isBreak ? "RECHARGE BREAK • 10M" : (presetMin === 45 ? "DEEP FOCUS • 45M" : "SPRINT FOCUS • 25M");
+      fh.textContent = pomoFinished ? "SESSION COMPLETE" : (!pomoRunning && pomoRemMs < pomoDurMs ? baseLbl + " • PAUSED" : baseLbl);
+    } else if (activePage === "clock") {
+      const h24 = now.getHours();
+      const h12 = h24 % 12 || 12;
+      const hh = String(state.use24h ? h24 : h12).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      const ss = String(now.getSeconds()).padStart(2, "0");
+      updateCard("l", hh);
+      updateCard("r", mm);
+      document.getElementById("badge-left").textContent = state.use24h ? "24H" : (h24 >= 12 ? "PM" : "AM");
+      const br = document.getElementById("badge-right");
+      br.textContent = ss; br.classList.remove("label-only");
+      const ratio = (now.getSeconds() + now.getMilliseconds() / 1000) / 60;
+      document.getElementById("progress-fill").style.width = (ratio * 100).toFixed(2) + "%";
+      document.getElementById("colon").classList.remove("paused");
+      document.getElementById("focus-header").classList.remove("visible");
+    }
+
+    const days = ["SUNDAY","MONDAY","TUESDAY","WEDNESDAY","THURSDAY","FRIDAY","SATURDAY"];
+    const months = ["JANUARY","FEBRUARY","MARCH","APRIL","MAY","JUNE","JULY","AUGUST","SEPTEMBER","OCTOBER","NOVEMBER","DECEMBER"];
+    document.getElementById("date-line").innerHTML =
+      `${days[now.getDay()]} &nbsp;•&nbsp; ${String(now.getDate()).padStart(2,"0")} ${months[now.getMonth()]} ${now.getFullYear()}`;
+  }
+
+  // Page Switching
+  function setPage(page) {
+    activePage = page;
+    prevLeft = prevRight = "";
+    document.getElementById("page-clock").classList.toggle("hidden", page === "gt");
+    document.getElementById("page-gt").classList.toggle("hidden", page !== "gt");
+    document.getElementById("top-hud").style.display = page === "gt" ? "none" : "flex";
+    if (page === "gt") { renderGtPage(); }
+    renderDock();
+    wakeDock();
+    tick();
+  }
+
+  // Pomodoro Controls
+  function setPreset(min, brk) {
+    presetMin = min; isBreak = brk;
+    pomoDurMs = min * 60000; pomoRemMs = pomoDurMs;
+    pomoRunning = false; pomoFinished = false;
+    prevLeft = prevRight = "";
+    renderDock(); tick();
+  }
+  function togglePomo() {
+    unlockAudio();
+    if (pomoFinished || pomoRemMs <= 0) { pomoRemMs = pomoDurMs; pomoFinished = false; }
+    if (pomoRunning) { pomoRunning = false; }
+    else { pomoEndAt = Date.now() + pomoRemMs; pomoRunning = true; }
+    renderDock(); tick();
+  }
+
+  // Celebration Modal
+  function showCeleb({ emblemHtml, title, gift, sub, next, color, primaryText, onPrimary, grandSound }) {
+    document.getElementById("celeb-emblem").innerHTML = emblemHtml;
+    document.getElementById("celeb-title").textContent = title;
+    const gEl = document.getElementById("celeb-gift");
+    gEl.textContent = gift; gEl.style.color = color;
+    document.getElementById("celeb-sub").textContent = sub;
+    document.getElementById("celeb-next").textContent = next || "";
+    const pBtn = document.getElementById("btn-celeb-primary");
+    pBtn.textContent = primaryText; pBtn.style.background = color;
+    document.getElementById("celeb-card").style.borderColor = color;
+    celebAction = onPrimary;
+    document.getElementById("modal-celeb").classList.add("show");
+    playCrystalChime(grandSound);
+    spawnStardust(color);
+    wakeDock();
+  }
+  function closeCeleb() { document.getElementById("modal-celeb").classList.remove("show"); }
+
+  function triggerBeginnerGift() {
+    const who = (state.userName || "DOCTOR").toUpperCase();
+    showCeleb({
+      emblemHtml: svgCompass("#e4b852"),
+      title: `WELCOME, ${who}  •  DAY 1 BEGINS`,
+      gift: "DAY 1 GIFT UNLOCKED: INITIATE'S COMPASS",
+      sub: "THE HARDEST STEP IS STARTING — YOUR ROAD TO AIIMS STARTS NOW",
+      next: "COMPLETE YOUR FIRST 45M BLOCK TO IGNITE YOUR 1-DAY STREAK",
+      color: "#e4b852",
+      primaryText: "START 45M SESSION",
+      grandSound: true,
+      onPrimary: () => { closeCeleb(); setPage("focus"); setPreset(45, false); }
+    });
+  }
+
+  function triggerPomoCelebration(wasBreak, mins) {
+    const who = state.userName ? state.userName.toUpperCase() + " • " : "";
+    const t = THEMES[state.themeIdx % THEMES.length];
+    if (!wasBreak) {
+      const tk = todayKey();
+      if (state.lastDate !== tk) {
+        state.streak = state.lastDate === yesterdayKey() ? state.streak + 1 : 1;
+        state.todayBlocks = 0; state.todayMinutes = 0; state.lastDate = tk;
+      }
+      state.todayBlocks++; state.totalBlocks++; state.todayMinutes += mins;
+      saveState(); renderTopHud();
+
+      const b = state.todayBlocks;
+      const tier = b >= 8 ? 4 : b >= 5 ? 3 : b >= 3 ? 2 : 1;
+      const gift = tier === 4 ? "SOVEREIGN CROWN • APEX DAY"
+                 : tier === 3 ? "APEX LAUREL • ELITE MOMENTUM"
+                 : tier === 2 ? "OBSIDIAN DIAMOND • PRECISION"
+                 : "LUMINOUS SPARK • IGNITED";
+      const col = tier === 4 ? "#e4b852" : t.acc;
+      const next = b < 3 ? "NEXT RELIC AT 3 BLOCKS: OBSIDIAN DIAMOND"
+                 : b < 5 ? "NEXT RELIC AT 5 BLOCKS: APEX LAUREL"
+                 : b < 8 ? "NEXT RELIC AT 8 BLOCKS: SOVEREIGN CROWN"
+                 : "ALL DAILY RELICS UNLOCKED • ELITE DISCIPLINE";
+      showCeleb({
+        emblemHtml: svgRelic(tier, col),
+        title: who + (mins >= 45 ? "45 MIN DEEP WORK CONQUERED" : "25 MIN FOCUS BLOCK COMPLETE"),
+        gift, color: col, next,
+        sub: `STREAK: ${state.streak} DAY${state.streak===1?"":"S"}  •  ${b} BLOCK${b===1?"":"S"} TODAY  •  CLOSER TO TOP 10`,
+        primaryText: "START 10M BREAK",
+        grandSound: mins >= 45,
+        onPrimary: () => { closeCeleb(); setPreset(10, true); togglePomo(); }
+      });
+    } else {
+      showCeleb({
+        emblemHtml: svgRelic(1, "#6be6b8"),
+        title: "10 MIN RECHARGE COMPLETE",
+        gift: "MIND RESET • READY TO STRIKE",
+        sub: "DOPAMINE RECHARGED • LOCK IN YOUR NEXT 45M BLOCK",
+        next: "", color: "#6be6b8",
+        primaryText: "START 45M FOCUS",
+        grandSound: false,
+        onPrimary: () => { closeCeleb(); setPreset(45, false); togglePomo(); }
+      });
+    }
+  }
+
+  // GT Lab Rendering & Rank System
+  const getBestCorrect = () => state.gts.reduce((m, g) => Math.max(m, g.correct), 0);
+  const getRank = (c) => { let cur = null; GT_RANKS.forEach(r => { if (c >= r.min) cur = r; }); return cur; };
+  const getNextRank = (c) => GT_RANKS.find(r => c < r.min) || null;
+
+  function renderGtPage() {
+    const who = (state.userName || "DOCTOR").toUpperCase();
+    document.getElementById("gt-page-title").innerHTML = `${who} &nbsp;•&nbsp; GT PERFORMANCE LAB`;
+
+    const best = getBestCorrect();
+    const hasGt = state.gts.length > 0;
+    const latest = hasGt ? state.gts[state.gts.length - 1] : null;
+    const peakNet = hasGt ? Math.max(...state.gts.map(g => g.correct - g.incorrect / 3)) : 0;
+
+    document.getElementById("kpi-best").textContent = hasGt ? `${best} / 200` : "-- / 200";
+    document.getElementById("kpi-gap").textContent = hasGt ? (best >= 170 ? "170+ SOVEREIGN ACHIEVED!" : `GAP TO 170: -${170 - best}`) : "TARGET: 170+ CORRECTS";
+    document.getElementById("kpi-pct").textContent = hasGt ? `${latest.pct.toFixed(1)}%` : "--%";
+    document.getElementById("kpi-count").textContent = hasGt ? `TOTAL GTs LOGGED: ${state.gts.length}` : "LOG YOUR FIRST GT";
+    document.getElementById("kpi-net").textContent = hasGt ? peakNet.toFixed(2) : "--";
+    document.getElementById("kpi-streak").textContent = `${state.streak} ${state.streak === 1 ? "DAY" : "DAYS"}`;
+    document.getElementById("kpi-blocks").textContent = `${state.todayBlocks} BLOCKS TODAY • ${state.totalBlocks} TOTAL`;
+
+    // Prestige Strip
+    const currRank = getRank(best);
+    const nextRank = getNextRank(best);
+    document.getElementById("prestige-hero").innerHTML = currRank ? svgGtMedal(currRank.tier, currRank.color) : svgCompass("#e4b852");
+    const pt = document.getElementById("prestige-title");
+    pt.textContent = currRank ? `${who} • ${currRank.title} (${currRank.award})` : `${who} • DAY 1 INITIATE`;
+    pt.style.color = currRank ? currRank.color : "#e4b852";
+    document.getElementById("prestige-next").textContent = nextRank
+      ? `${Math.max(0, nextRank.min - best)} MORE CORRECTS TO UNLOCK: ${nextRank.title} (${nextRank.min}+)`
+      : "MAX PRESTIGE UNLOCKED • AIIMS TOP 10 READY";
+
+    const xp = document.getElementById("xp-fill");
+    if (nextRank) {
+      const prevMin = currRank ? currRank.min : 0;
+      const pct = Math.max(4, Math.min(100, ((best - prevMin) / (nextRank.min - prevMin)) * 100));
+      xp.style.width = pct + "%"; xp.style.background = nextRank.color;
+    } else {
+      xp.style.width = "100%"; xp.style.background = "#e4b852";
+    }
+
+    // All 7 Medals (Day 1 Initiate + 6 GT Ranks)
+    let medalsHtml = `<div class="medal-item unlocked">
+      ${svgCompass("#e4b852")}
+      <div class="medal-score" style="color:#e4b852">DAY 1</div>
+      <div class="medal-name">INITIATE</div>
+    </div>`;
+    medalsHtml += GT_RANKS.map(rk => {
+      const un = best >= rk.min;
+      return `<div class="medal-item ${un ? "unlocked" : ""}">
+        ${svgGtMedal(rk.tier, un ? rk.color : "#5a6072")}
+        <div class="medal-score" style="color:${un ? rk.color : "#6e7588"}">${rk.min}+</div>
+        <div class="medal-name">${rk.title.split(" ")[0]}</div>
+      </div>`;
+    }).join("");
+    document.getElementById("medals-row").innerHTML = medalsHtml;
+
+    // History List
+    const listEl = document.getElementById("gt-list");
+    if (!hasGt) {
+      listEl.innerHTML = `<div style="color:var(--muted); font-size:14.5px; line-height:1.6; padding:12px 4px;">
+        No GTs uploaded yet.<br><br>Tap <b>+ LOG GT</b> to record your Corrects, Incorrects, Unattempted &amp; Percentile.</div>`;
+    } else {
+      listEl.innerHTML = state.gts.slice().reverse().map((g, revIdx) => {
+        const realIdx = state.gts.length - 1 - revIdx;
+        const net = (g.correct - g.incorrect / 3).toFixed(1);
+        return `<div class="gt-row">
+          <div>
+            <div class="gt-row-name">${g.name} <span style="color:var(--muted); font-weight:500; font-size:12.5px;">(${g.date})</span></div>
+            <div class="gt-row-stats">C: ${g.correct} &nbsp; I: ${g.incorrect} &nbsp; U: ${g.unattempted} &nbsp;•&nbsp; Net ${net}</div>
+          </div>
+          <div class="gt-row-right">
+            <div class="gt-row-pct ${g.correct >= 170 ? "hit170" : ""}">${g.pct.toFixed(1)}%</div>
+            <button class="gt-del" data-idx="${realIdx}" title="Delete">×</button>
+          </div>
+        </div>`;
+      }).join("");
+      listEl.querySelectorAll(".gt-del").forEach(btn => {
+        btn.onclick = () => {
+          state.gts.splice(Number(btn.dataset.idx), 1);
+          saveState(); renderGtPage();
+        };
+      });
+    }
+
+    drawGtChart();
+  }
+
+  function drawGtChart() {
+    const canvas = document.getElementById("gt-chart");
+    const wrap = canvas.parentElement;
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if (w < 60 || h < 60) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const t = THEMES[state.themeIdx % THEMES.length];
+    const padL = 44, padR = 22, padT = 22, padB = 34;
+    const pw = w - padL - padR, ph = h - padT - padB;
+
+    // Gridlines
+    ctx.font = "600 12px " + getComputedStyle(document.body).fontFamily;
+    [0, 50, 100, 150, 200].forEach(v => {
+      const y = padT + ph - (v / 200) * ph;
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(padL + pw, y); ctx.stroke();
+      ctx.fillStyle = t.mut; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+      ctx.fillText(String(v), padL - 10, y);
+    });
+
+    // 170 Goal Dashed Line
+    const y170 = padT + ph - (170 / 200) * ph;
+    ctx.save();
+    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = "#e4b852"; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(padL, y170); ctx.lineTo(padL + pw, y170); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = "#e4b852"; ctx.textAlign = "right"; ctx.textBaseline = "bottom";
+    ctx.font = "800 12px " + getComputedStyle(document.body).fontFamily;
+    ctx.fillText("170 GOAL", padL + pw, y170 - 6);
+
+    if (!state.gts.length) {
+      ctx.fillStyle = "rgba(150,158,176,0.55)"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "600 14px " + getComputedStyle(document.body).fontFamily;
+      ctx.fillText("CLICK  + LOG GT  TO PLOT YOUR CLIMB TO 170+", padL + pw / 2, padT + ph / 2);
+      return;
+    }
+
+    const pts = state.gts.map((g, i) => ({
+      x: state.gts.length === 1 ? padL + pw / 2 : padL + (i / (state.gts.length - 1)) * pw,
+      y: padT + ph - (Math.min(200, Math.max(0, g.correct)) / 200) * ph,
+      g
+    }));
+
+    if (pts.length >= 2) {
+      const grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
+      grad.addColorStop(0, `rgba(${t.rgb}, 0.32)`);
+      grad.addColorStop(1, `rgba(${t.rgb}, 0.0)`);
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, padT + ph);
+      pts.forEach(p => ctx.lineTo(p.x, p.y));
+      ctx.lineTo(pts[pts.length - 1].x, padT + ph);
+      ctx.closePath();
+      ctx.fillStyle = grad; ctx.fill();
+
+      ctx.beginPath();
+      pts.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+      ctx.strokeStyle = t.acc; ctx.lineWidth = 3; ctx.stroke();
+    }
+
+    pts.forEach((p, i) => {
+      ctx.fillStyle = t.acc; ctx.beginPath(); ctx.arc(p.x, p.y, 6.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+      ctx.font = "800 13px " + getComputedStyle(document.body).fontFamily;
+      ctx.fillText(String(p.g.correct), p.x, p.y - 10);
+      if (pts.length <= 10 || i === 0 || i === pts.length - 1 || i % 2 === 0) {
+        ctx.fillStyle = t.mut; ctx.textBaseline = "top";
+        ctx.font = "600 11.5px " + getComputedStyle(document.body).fontFamily;
+        ctx.fillText(p.g.name.slice(0, 8), p.x, padT + ph + 10);
+      }
+    });
+  }
+
+  // Control Dock
+  function renderDock() {
+    const t = THEMES[state.themeIdx % THEMES.length];
+    const btns = [
+      { id:"clock", lbl:"CLOCK", act: activePage === "clock" },
+      { id:"focus", lbl:"FOCUS", act: activePage === "focus" },
+      { id:"gt",    lbl:"GT LAB", act: activePage === "gt" }
+    ];
+    if (activePage === "focus") {
+      btns.push({ id:"toggle", lbl: pomoRunning ? "PAUSE" : "START", act: pomoRunning });
+      btns.push({ id:"reset",  lbl:"RESET", act:false });
+      btns.push({ id:"p25",    lbl:"25M", act: !isBreak && presetMin === 25 });
+      btns.push({ id:"p45",    lbl:"45M", act: !isBreak && presetMin === 45 });
+      btns.push({ id:"p10",    lbl:"10M BREAK", act: isBreak });
+    } else if (activePage === "clock") {
+      btns.push({ id:"fmt", lbl: state.use24h ? "24H" : "12H", act: state.use24h });
+    }
+    btns.push({ id:"theme", lbl: t.name, act:false });
+    if (document.fullscreenEnabled || document.webkitFullscreenEnabled) {
+      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+      btns.push({ id:"fs", lbl: isFs ? "EXIT FULL" : "FULL", act:false });
+    }
+
+    const dock = document.getElementById("dock");
+    dock.innerHTML = btns.map(b => `<button class="dock-btn ${b.act ? "active" : ""}" data-id="${b.id}">${b.lbl}</button>`).join("");
+    dock.querySelectorAll(".dock-btn").forEach(el => {
+      el.onclick = () => {
+        unlockAudio();
+        const id = el.dataset.id;
+        if (id === "clock") setPage("clock");
+        else if (id === "focus") setPage("focus");
+        else if (id === "gt") setPage("gt");
+        else if (id === "toggle") togglePomo();
+        else if (id === "reset") { pomoRunning = false; pomoFinished = false; pomoRemMs = pomoDurMs; renderDock(); tick(); }
+        else if (id === "p25") setPreset(25, false);
+        else if (id === "p45") setPreset(45, false);
+        else if (id === "p10") setPreset(10, true);
+        else if (id === "fmt") { state.use24h = !state.use24h; saveState(); renderDock(); tick(); }
+        else if (id === "theme") { state.themeIdx = (state.themeIdx + 1) % THEMES.length; saveState(); applyTheme(); }
+        else if (id === "fs") toggleFullscreen();
+      };
+    });
+  }
+
+  function toggleFullscreen() {
+    const doc = document, el = document.documentElement;
+    if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+      if (el.requestFullscreen) el.requestFullscreen();
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    } else {
+      if (doc.exitFullscreen) doc.exitFullscreen();
+      else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+    }
+    setTimeout(renderDock, 200);
+  }
+
+  // Auto-hide Dock & Cursor on Inactivity
+  function wakeDock() {
+    document.getElementById("dock").classList.remove("faded");
+    document.body.classList.remove("cursor-hidden");
+    clearTimeout(idleTimer);
+    if (activePage !== "gt" && !document.querySelector(".overlay.show")) {
+      idleTimer = setTimeout(() => {
+        if (activePage !== "gt" && !document.querySelector(".overlay.show")) {
+          document.getElementById("dock").classList.add("faded");
+          document.body.classList.add("cursor-hidden");
+        }
+      }, 2800);
+    }
+  }
+  ["mousemove", "pointerdown", "touchstart", "keydown"].forEach(ev => window.addEventListener(ev, wakeDock, { passive: true }));
+
+  // Name Modal Logic
+  function openNameModal(firstTime) {
+    document.getElementById("name-modal-title").innerHTML = firstTime ? "DAY 1 &nbsp;•&nbsp; BEGIN YOUR INICET RUN" : "UPDATE PROFILE NAME";
+    document.getElementById("name-modal-sub").textContent = firstTime
+      ? "Enter your name to personalize your GT Performance Lab & claim your Day 1 Beginner Gift."
+      : "Enter the name you want displayed in your GT Performance Lab.";
+    document.getElementById("btn-name-save").textContent = firstTime ? "CLAIM DAY 1 GIFT" : "SAVE NAME";
+    document.getElementById("btn-name-cancel").style.display = firstTime ? "none" : "inline-block";
+    document.getElementById("inp-username").value = state.userName || "";
+    document.getElementById("modal-name").classList.add("show");
+    setTimeout(() => document.getElementById("inp-username").focus(), 100);
+  }
+  document.getElementById("btn-edit-name").onclick = () => openNameModal(false);
+  document.getElementById("btn-name-cancel").onclick = () => document.getElementById("modal-name").classList.remove("show");
+  document.getElementById("btn-name-save").onclick = () => {
+    unlockAudio();
+    const val = document.getElementById("inp-username").value.trim();
+    if (!val) return;
+    state.userName = val;
+    const isNew = !state.beginnerClaimed;
+    state.beginnerClaimed = true;
+    saveState();
+    document.getElementById("modal-name").classList.remove("show");
+    if (activePage === "gt") renderGtPage();
+    if (isNew) triggerBeginnerGift();
+  };
+
+  // GT Modal Logic
+  const gtC = document.getElementById("gt-correct");
+  const gtI = document.getElementById("gt-incorrect");
+  const gtU = document.getElementById("gt-unattempted");
+  function updateGtPreview() {
+    const c = parseInt(gtC.value, 10), inc = parseInt(gtI.value, 10);
+    if (!isNaN(c) && !isNaN(inc)) {
+      gtU.value = Math.max(0, 200 - c - inc);
+      const net = (c - inc / 3).toFixed(2);
+      const gap = Math.max(0, 170 - c);
+      document.getElementById("gt-preview").textContent = `Net Score: ${net}  |  ${gap === 0 ? "170+ SOVEREIGN GOAL CRUSHED!" : "Gap to 170: -" + gap}`;
+    }
+  }
+  gtC.oninput = gtI.oninput = updateGtPreview;
+
+  document.getElementById("btn-open-gt").onclick = () => {
+    document.getElementById("gt-name").value = "GT #" + (state.gts.length + 1);
+    gtC.value = gtI.value = gtU.value = document.getElementById("gt-pct").value = "";
+    document.getElementById("gt-preview").textContent = "Net Score: --  |  Gap to 170: --";
+    document.getElementById("modal-gt").classList.add("show");
+  };
+  document.getElementById("btn-gt-cancel").onclick = () => document.getElementById("modal-gt").classList.remove("show");
+  document.getElementById("btn-gt-save").onclick = () => {
+    const c = parseInt(gtC.value, 10), inc = parseInt(gtI.value, 10);
+    const pct = parseFloat(document.getElementById("gt-pct").value);
+    if (isNaN(c) || c < 0 || c > 200 || isNaN(inc) || inc < 0 || inc > 200 || isNaN(pct) || pct < 0 || pct > 100) {
+      alert("Please enter valid Corrects (0-200), Incorrects (0-200), and Percentile (0-100).");
+      return;
+    }
+    const un = isNaN(parseInt(gtU.value, 10)) ? Math.max(0, 200 - c - inc) : parseInt(gtU.value, 10);
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const d = new Date();
+    const prevBest = getBestCorrect();
+    const prevRank = getRank(prevBest);
+
+    state.gts.push({
+      name: document.getElementById("gt-name").value.trim() || ("GT #" + (state.gts.length + 1)),
+      date: `${String(d.getDate()).padStart(2,"0")} ${months[d.getMonth()]}`,
+      correct: c, incorrect: inc, unattempted: un, pct
+    });
+    saveState();
+    document.getElementById("modal-gt").classList.remove("show");
+    renderGtPage();
+
+    const newBest = getBestCorrect();
+    const newRank = getRank(newBest);
+    if (newRank && (!prevRank || newRank.tier > prevRank.tier)) {
+      const next = getNextRank(c);
+      const who = state.userName ? state.userName.toUpperCase() + " • " : "";
+      showCeleb({
+        emblemHtml: svgGtMedal(newRank.tier, newRank.color),
+        title: `${who}RANK UP: ${newRank.title}`,
+        gift: `${newRank.award}  •  ${c} / 200 CORRECTS`,
+        sub: "PRESTIGE AWARD PERMANENTLY ADDED TO YOUR GT LAB",
+        next: next ? `NEXT AWARD AT ${next.min}+ CORRECTS: ${next.title} (${next.award})` : "MAXIMUM PRESTIGE ACHIEVED • READY TO CONQUER INICET",
+        color: newRank.color,
+        primaryText: "CONTINUE CLIMB",
+        grandSound: true,
+        onPrimary: closeCeleb
+      });
+    } else if (c > prevBest) {
+      playCrystalChime(false);
+      spawnStardust(THEMES[state.themeIdx % THEMES.length].acc);
+    }
+  };
+
+  document.getElementById("btn-celeb-primary").onclick = () => { if (celebAction) celebAction(); else closeCeleb(); };
+  document.getElementById("btn-celeb-dismiss").onclick = closeCeleb;
+
+  // Keyboard Shortcuts
+  window.addEventListener("keydown", e => {
+    if (e.target.tagName === "INPUT") return;
+    if (e.key === "1") setPage("clock");
+    else if (e.key === "2" || e.key.toLowerCase() === "m") setPage(activePage === "focus" ? "clock" : "focus");
+    else if (e.key === "3" || e.key.toLowerCase() === "g") setPage("gt");
+    else if (e.key === " " && activePage === "focus") { e.preventDefault(); togglePomo(); }
+    else if (e.key.toLowerCase() === "t") { state.themeIdx = (state.themeIdx + 1) % THEMES.length; saveState(); applyTheme(); }
+    else if (e.key.toLowerCase() === "f") toggleFullscreen();
+    else if (e.key === "Escape") closeCeleb();
+  });
+
+  // Boot
+  applyTheme();
+  renderInicetLines();
+  tick();
+  setInterval(tick, 100); // Lightweight 10Hz tick (CSS handles smooth 60/120fps animations on GPU!)
+  setInterval(renderInicetLines, 60000);
+  wakeDock();
+  if (!state.userName) openNameModal(true);
+})();
+</script>
+</body>
+</html>
