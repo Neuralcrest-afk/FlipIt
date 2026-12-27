@@ -1,0 +1,44 @@
+name: Build ChronosDesk IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Generate Luxury 1024x1024 App Icon
+        run: swift make_icon.swift
+
+      - name: Install XcodeGen & Generate Project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build Unsigned iOS App
+        run: |
+          xcodebuild \
+            -project ChronosDesk.xcodeproj \
+            -scheme ChronosDesk \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/ChronosDesk.app Payload/
+          zip -r ChronosDesk.ipa Payload
+
+      - name: Upload ChronosDesk.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChronosDesk-IPA
+          path: ChronosDesk.ipa
