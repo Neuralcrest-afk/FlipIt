@@ -1,0 +1,28 @@
+workflows:
+  ios-unsigned-ipa:
+    name: Build ChronosDesk IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    scripts:
+      - name: Generate Luxury App Icon
+        script: swift make_icon.swift
+      - name: Install XcodeGen & Generate Project
+        script: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Build Unsigned iOS App & Package IPA
+        script: |
+          xcodebuild \
+            -project ChronosDesk.xcodeproj \
+            -scheme ChronosDesk \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/ChronosDesk.app Payload/
+          zip -r ChronosDesk.ipa Payload
+    artifacts:
+      - ChronosDesk.ipa
